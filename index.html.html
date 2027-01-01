@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>для тебя: ❤️</title>
+    <!-- Telegram WebApp SDK для интеграции с мини-приложением ТГ -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            background-color: #050507;
+            color: #ffffff;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            height: 100%;
+            width: 100%;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* Мягкое свечение для заголовка */
+        .header-glow {
+            text-shadow: 0 0 18px rgba(255, 77, 136, 0.45);
+        }
+
+        /* Стили окна редактора macOS */
+        .terminal-window {
+            background: rgba(14, 14, 18, 0.92);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.8), 0 0 25px rgba(255, 26, 94, 0.08);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        /* Подсветка синтаксиса */
+        .tok-kw { color: #ff79c6; }      /* def, for, in, return */
+        .tok-fn { color: #8be9fd; }      /* render_new_year_bloom, ease */
+        .tok-str { color: #f1fa8c; }     /* строки */
+        .tok-com { color: #6272a4; font-style: italic; } /* комментарии */
+        .tok-num { color: #bd93f9; }     /* числа */
+        .tok-op { color: #ff5555; }      /* операторы */
+        .tok-var { color: #f8f8f2; }     /* переменные */
+
+        /* Мигающий курсор в редакторе */
+        .cursor {
+            display: inline-block;
+            width: 7px;
+            height: 14px;
+            background-color: #ff4d88;
+            vertical-align: middle;
+            margin-left: 2px;
+            animation: blink 0.9s infinite;
+            box-shadow: 0 0 8px #ff4d88;
+        }
+
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0; }
+        }
+
+        /* Подсказка "нажми, чтобы повторить" */
+        .tap-hint {
+            transition: opacity 0.6s ease;
+        }
+    </style>
+</head>
+<body class="flex flex-col justify-between items-center h-screen w-screen overflow-hidden relative px-3 pt-4 pb-3 sm:py-5">
+
+    <!-- Верхний заголовок -->
+    <header class="w-full text-center z-10 shrink-0 pt-1 pb-1">
+        <h1 class="text-lg sm:text-xl font-normal tracking-wide text-white/95 header-glow flex items-center justify-center gap-2">
+            <span>для тебя:</span>
+            <span class="text-xl animate-pulse" style="animation-duration: 2.2s;">❤️</span>
+        </h1>
+    </header>
+
+    <!-- Центральная область с Canvas (анимация розы из текста) -->
+    <main class="relative flex-1 w-full flex items-center justify-center min-h-0 my-1" id="canvasContainer">
+        <canvas id="roseCanvas" class="w-full h-full cursor-pointer"></canvas>
+
+        <!-- Ненавязчивая подсказка в углу после раскрытия -->
+        <div id="tapHint" class="tap-hint opacity-0 pointer-events-none absolute bottom-1 right-2 text-[10px] sm:text-xs text-pink-200/40 mono tracking-tight">
+            нажми, чтобы распустить заново
+        </div>
+    </main>
+
+    <!-- Нижняя панель: окно редактора кода в стиле macOS -->
+    <section class="w-full max-w-md z-10 shrink-0">
+        <div class="terminal-window rounded-2xl overflow-hidden">
+            <!-- Заголовок окна macOS -->
+            <div class="flex items-center justify-between px-3.5 py-2 border-b border-white/5 bg-white/[0.02]">
+                <div class="flex items-center gap-1.5">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#ff5f56]"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]"></span>
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#27c93f]"></span>
+                </div>
+                <div class="text-[11px] sm:text-xs text-white/50 mono tracking-tight">
+                    bloom.py — main()
+                </div>
+                <button id="replayBtn" title="Повторить анимацию" class="text-white/40 hover:text-pink-400 active:scale-90 transition-all p-0.5 rounded">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Содержимое кода с анимацией печати -->
+            <div class="p-3 sm:p-3.5 mono text-[10.5px] sm:text-[11.5px] leading-[1.55] overflow-hidden h-[142px] sm:h-[155px] flex flex-col justify-end relative">
+                <div id="codeContent" class="whitespace-pre overflow-x-hidden"></div>
+            </div>
+        </div>
+    </section>
+
+    <script>
+        // ============================================================
+        // 1. Безопасная инициализация Telegram WebApp API
+        // ============================================================
+        try {
+            if (window.Telegram && window.Telegram.WebApp) {
+                const tg = window.Telegram.WebApp;
+                tg.ready();
+                tg.expand(); // Разворачиваем на весь экран в ТГ
+                if (tg.setHeaderColor) tg.setHeaderColor('#050507');
+                if (tg.setBackgroundColor) tg.setBackgroundColor('#050507');
+            }
+        } catch (e) {
+            console.log('Running in standard browser mode');
+        }
+
+        // ============================================================
+        // 2. Фразы для создания светящейся текстовой розы
+        // ============================================================
+        const PHRASES = [
+            "люблю тебя",
+            "с новым годом!",
+            "для тебя",
+            "ты моё чудо",
+            "счастье моё"
+        ];
+        const STREAM_TEXT = PHRASES.join(" • ") + " • ";
+
+        // ============================================================
+        // 3. Настройка Canvas и адаптивности
+        // ============================================================
+        const canvas = document.getElementById('roseCanvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvasContainer');
+        const tapHint = document.getElementById('tapHint');
+
+        let width = 0;
+        let height = 0;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        // Время анимации
+        let startTime = 0;
+        let animId = null;
+
+        // Хранилище для частиц (искорок вокруг цветка)
+        let sparkles = [];
+        // Хранилище точек текстовой розы
+        let rosePoints = [];
+        let stemPoints = [];
+
+        // Плавная функция easeOutCubic
+        function easeOutCubic(x) {
+            return 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+        }
+
+        // Функция для генерации 3D-подобной структуры розы из символов
+        function buildRoseGeometry() {
+            rosePoints = [];
+            stemPoints = [];
+            let charIndex = 0;
+
+            const nextChar = () => {
+                const ch = STREAM_TEXT[charIndex % STREAM_TEXT.length];
+                charIndex++;
+                return ch === ' ' ? '·' : ch;
+            };
+
+            // Слои лепестков (от внутреннего бутона к внешним лепесткам)
+            const layers = [
+                { count: 14, rMin: 0.03, rMax: 0.16, freq: 3, tilt: 0.0, twist: 0.8, color: '#ffe6ee', glow: '#ff4d88', zBase: 1.0 },
+                { count: 22, rMin: 0.12, rMax: 0.30, freq: 5, tilt: 0.4, twist: 1.2, color: '#ffb3cc', glow: '#ff1a5e', zBase: 0.85 },
+                { count: 32, rMin: 0.24, rMax: 0.46, freq: 5, tilt: 1.1, twist: 1.5, color: '#ff4d88', glow: '#ff1a5e', zBase: 0.65 },
+                { count: 44, rMin: 0.36, rMax: 0.64, freq: 6, tilt: 0.6, twist: 1.8, color: '#ff1a5e', glow: '#e6004c', zBase: 0.45 },
+                { count: 56, rMin: 0.48, rMax: 0.84, freq: 7, tilt: 1.8, twist: 2.1, color: '#e6004c', glow: '#ff1a5e', zBase: 0.25 },
+                { count: 68, rMin: 0.60, rMax: 1.02, freq: 5, tilt: 0.2, twist: 2.3, color: '#b3003b', glow: '#e6004c', zBase: 0.1 }
+            ];
+
+            layers.forEach((layer, lIdx) => {
+                // Несколько колец внутри каждого слоя для плотности текста
+                const rings = lIdx === 0 ? 4 : 5;
+                for (let rStep = 0; rStep < rings; rStep++) {
+                    const u = rStep / (rings - 1 || 1);
+                    const baseR = layer.rMin + (layer.rMax - layer.rMin) * u;
+                    const ptsInRing = Math.floor(layer.count * (0.7 + u * 0.65));
+
+                    for (let i = 0; i < ptsInRing; i++) {
+                        const v = i / ptsInRing;
+                        const theta = v * Math.PI * 2 + layer.tilt + u * 0.45;
+
+                        // Форма лепестка: волнистый край + легкая спираль
+                        const petalWave = 1 + 0.22 * Math.sin(theta * layer.freq + layer.twist * u)
+                                            + 0.08 * Math.cos(theta * (layer.freq * 2));
+
+                        const r = baseR * petalWave;
+
+                        // Задержка раскрытия для каждого слоя (внутренний раскрывается первым)
+                        const delay = lIdx * 0.35 + u * 0.35;
+
+                        rosePoints.push({
+                            theta,
+                            r,
+                            layerIdx: lIdx,
+                            u,
+                            delay,
+                            ch: nextChar(),
+                            color: layer.color,
+                            glow: layer.glow,
+                            zBase: layer.zBase + (1 - u) * 0.15,
+                            shimmerPhase: Math.random() * Math.PI * 2,
+                            shimmerSpeed: 1.5 + Math.random() * 2.5
+                        });
+                    }
+                }
+            });
+
+            // Генерация стебля (изогнутая линия вниз)
+            const stemSteps = 34;
+            for (let i = 0; i < stemSteps; i++) {
+                const t = i / (stemSteps - 1);
+                stemPoints.push({
+                    xOffset: Math.sin(t * Math.PI * 1.1) * 0.08,
+                    yOffset: 0.72 + t * 0.95,
+                    t,
+                    ch: nextChar(),
+                    isLeaf: false,
+                    delay: 1.8 + t * 1.2
+                });
+            }
+
+            // Два небольших листочка из тёмно-розовых/приглушённо-зелёных символов
+            const createLeaf = (side, attachY, length, angleBase) => {
+                const leafPts = 22;
+                for (let i = 0; i < leafPts; i++) {
+                    const p = i / leafPts;
+                    const row = (i % 3) - 1; // ширина листика
+                    const dist = p * length;
+                    const spread = Math.sin(p * Math.PI) * 0.16 * row;
+                    const angle = angleBase + side * 0.25 * p;
+
+                    const lx = side * Math.cos(angle) * dist + spread * 0.4;
+                    const ly = attachY + Math.sin(angle) * dist * 0.45 + Math.abs(spread) * 0.5;
+
+                    stemPoints.push({
+                        xOffset: lx,
+                        yOffset: ly,
+                        t: p,
+                        ch: nextChar(),
+                        isLeaf: true,
+                        side,
+                        delay: 2.3 + p * 0.9
+                    });
+                }
+            };
+
+            createLeaf(-1, 1.08, 0.56, 0.35);
+            createLeaf(1, 1.22, 0.52, 0.28);
+        }
+
+        // Генерация летающих светящихся частиц / слов вокруг цветка
+        function buildSparkles() {
+            sparkles = [];
+            const sparkleChars = ['✦', '·', '•', '°', '♥', 'л', 'ю', 'б', 'и', 'м', 'а', 'я'];
+            for (let i = 0; i < 42; i++) {
+                sparkles.push({
+                    x: Math.random(),
+                    y: Math.random(),
+                    size: 8 + Math.random() * 8,
+                    speedY: -0.015 - Math.random() * 0.025,
+                    driftX: (Math.random() - 0.5) * 0.012,
+                    phase: Math.random() * Math.PI * 2,
+                    alpha: 0.15 + Math.random() * 0.55,
+                    ch: sparkleChars[Math.floor(Math.random() * sparkleChars.length)],
+                    color: Math.random() > 0.35 ? '#ff80ab' : '#ffd1dc'
+                });
+            }
+        }
+
+        function resizeCanvas() {
+            const rect = container.getBoundingClientRect();
+            width = rect.width;
+            height = rect.height;
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            canvas.style.width = width + 'px';
+            canvas.style.height = height + 'px';
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        // ============================================================
+        // 4. Анимация кода в нижнем терминале (bloom.py)
+        // ============================================================
+        const CODE_LINES = [
+            { num: '18', html: `<span class="tok-kw">def</span> <span class="tok-fn">render_new_year_bloom</span>(<span class="tok-var">screen</span>, <span class="tok-var">t</span>):` },
+            { num: '19', html: `    <span class="tok-com"># С Новым Годом, любимая! ❤️</span>` },
+            { num: '20', html: `    <span class="tok-var">bloom</span> = <span class="tok-fn">ease</span>((<span class="tok-var">t</span> - <span class="tok-num">0.7</span>) / <span class="tok-num">4.3</span>)` },
+            { num: '21', html: `    <span class="tok-kw">for</span> <span class="tok-var">layer</span>, (<span class="tok-var">k</span>, <span class="tok-var">_</span>) <span class="tok-kw">in</span> <span class="tok-fn">enumerate</span>(<span class="tok-var">LAYERS</span>):` },
+            { num: '22', html: `        <span class="tok-var">p</span>, <span class="tok-var">n</span> = <span class="tok-fn">petal</span>(<span class="tok-var">layer</span>, <span class="tok-var">k</span>, <span class="tok-var">bloom</span>)` },
+            { num: '23', html: `    <span class="tok-fn">print</span>(<span class="tok-str">'С Новым Годом! Люблю тебя!'</span>)` }
+        ];
+
+        const codeEl = document.getElementById('codeContent');
+        let codeTimer = null;
+
+        function startCodeAnimation() {
+            if (codeTimer) clearInterval(codeTimer);
+            let elapsed = 0;
+            const totalDuration = 4600; // мс синхронно с цветком
+            const stepMs = 80;
+
+            const renderCode = (progress) => {
+                const visibleLines = Math.min(CODE_LINES.length, Math.max(1, Math.ceil(progress * CODE_LINES.length)));
+                let html = '';
+                for (let i = 0; i < visibleLines; i++) {
+                    const line = CODE_LINES[i];
+                    const isLast = (i === visibleLines - 1);
+                    html += `<div class="flex items-start gap-2.5">`;
+                    html += `<span class="text-white/20 select-none w-4 text-right shrink-0">${line.num}</span>`;
+                    html += `<span class="truncate">${line.html}${isLast ? '<span class="cursor"></span>' : ''}</span>`;
+                    html += `</div>`;
+                }
+                codeEl.innerHTML = html;
+            };
+
+            renderCode(0.1);
+            codeTimer = setInterval(() => {
+                elapsed += stepMs;
+                const progress = Math.min(1, elapsed / totalDuration);
+                renderCode(progress);
+                if (progress >= 1) {
+                    clearInterval(codeTimer);
+                }
+            }, stepMs);
+        }
+
+        // ============================================================
+        // 5. Основной цикл отрисовки розы
+        // ============================================================
+        function render(timestamp) {
+            if (!startTime) startTime = timestamp;
+            const elapsed = (timestamp - startTime) / 1000; // в секундах
+
+            ctx.clearRect(0, 0, width, height);
+
+            // Центр и базовый радиус цветка (чуть смещён вверх для стебля)
+            const cx = width * 0.5;
+            const cy = height * 0.41;
+            const baseScale = Math.min(width * 0.40, height * 0.31);
+
+            // Мягкое фоновое неоновое свечение за розой
+            const globalBloom = easeOutCubic(elapsed / 4.2);
+            const breathe = 1 + Math.sin(elapsed * 1.45) * 0.028 * globalBloom;
+            const glowRadius = baseScale * (0.6 + globalBloom * 0.85) * breathe;
+
+            const bgGrad = ctx.createRadialGradient(cx, cy, glowRadius * 0.05, cx, cy, glowRadius * 1.35);
+            bgGrad.addColorStop(0, `rgba(255, 26, 94, ${0.22 * globalBloom})`);
+            bgGrad.addColorStop(0.45, `rgba(179, 0, 59, ${0.10 * globalBloom})`);
+            bgGrad.addColorStop(1, 'rgba(5, 5, 7, 0)');
+            ctx.fillStyle = bgGrad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, glowRadius * 1.35, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 1. Рисуем фоновые летающие частицы/искорки
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            for (let i = 0; i < sparkles.length; i++) {
+                const s = sparkles[i];
+                s.y += s.speedY * 0.016;
+                s.x += Math.sin(elapsed + s.phase) * 0.0005;
+                if (s.y < -0.05) {
+                    s.y = 1.05;
+                    s.x = Math.random();
+                }
+
+                const twinkle = 0.4 + 0.6 * Math.sin(elapsed * 2.2 + s.phase);
+                ctx.globalAlpha = s.alpha * twinkle * Math.min(1, elapsed / 1.5);
+                ctx.font = `${s.size}px "JetBrains Mono", monospace`;
+                ctx.fillStyle = s.color;
+                ctx.shadowColor = '#ff4d88';
+                ctx.shadowBlur = 8;
+                ctx.fillText(s.ch, s.x * width, s.y * height);
+            }
+
+            // 2. Рисуем стебель и листочки
+            const stemFontSize = Math.max(8, Math.min(11, Math.floor(baseScale * 0.075)));
+            ctx.font = `600 ${stemFontSize}px "JetBrains Mono", monospace`;
+            for (let i = 0; i < stemPoints.length; i++) {
+                const pt = stemPoints[i];
+                const pBloom = easeOutCubic((elapsed - pt.delay) / 1.2);
+                if (pBloom <= 0.01) continue;
+
+                const px = cx + pt.xOffset * baseScale;
+                const py = cy + pt.yOffset * baseScale;
+                const sway = Math.sin(elapsed * 1.2 + pt.t * 2) * 3 * pt.t;
+
+                ctx.globalAlpha = pBloom * 0.85;
+                if (pt.isLeaf) {
+                    // Приглушённо-розовый/зелёный оттенок для листьев
+                    ctx.fillStyle = pt.t > 0.5 ? '#5c9c82' : '#7a3b55';
+                    ctx.shadowColor = '#3f7360';
+                    ctx.shadowBlur = 6;
+                } else {
+                    ctx.fillStyle = '#993355';
+                    ctx.shadowColor = '#ff1a5e';
+                    ctx.shadowBlur = 5;
+                }
+                ctx.fillText(pt.ch, px + sway, py);
+            }
+
+            // 3. Рисуем саму распускающуюся розу (от внешних слоёв к центру)
+            const roseFontSize = Math.max(8.5, Math.min(12.5, Math.floor(baseScale * 0.088)));
+            ctx.font = `600 ${roseFontSize}px "JetBrains Mono", monospace`;
+
+            for (let i = rosePoints.length - 1; i >= 0; i--) {
+                const pt = rosePoints[i];
+                const localProgress = easeOutCubic((elapsed - pt.delay) / 1.7);
+                if (localProgress <= 0.01) continue;
+
+                // Эффект плавного раскрытия с небольшим закручиванием
+                const angle = pt.theta + (1 - localProgress) * 0.55 + Math.sin(elapsed * 0.6) * 0.03;
+                const radius = pt.r * baseScale * (0.18 + 0.82 * localProgress) * breathe;
+
+                // Лёгкая 3D-перспектива (слегка приплюснута по вертикали)
+                const px = cx + Math.cos(angle) * radius;
+                const py = cy + Math.sin(angle) * radius * 0.90;
+
+                const shimmer = 0.72 + 0.28 * Math.sin(elapsed * pt.shimmerSpeed + pt.shimmerPhase);
+                const alpha = Math.min(1, localProgress * 1.2) * (0.55 + 0.45 * pt.zBase) * shimmer;
+
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = pt.color;
+                ctx.shadowColor = pt.glow;
+                ctx.shadowBlur = 8 + pt.zBase * 10;
+                ctx.fillText(pt.ch, px, py);
+            }
+
+            // Сброс прозрачности и теней
+            ctx.globalAlpha = 1;
+            ctx.shadowBlur = 0;
+
+            // Показываем подсказку после завершения раскрытия
+            if (elapsed > 4.8 && tapHint.style.opacity !== '1') {
+                tapHint.style.opacity = '1';
+            }
+
+            animId = requestAnimationFrame(render);
+        }
+
+        // Перезапуск анимации (при клике или тапе)
+        function replayAnimation() {
+            startTime = 0;
+            tapHint.style.opacity = '0';
+            buildRoseGeometry();
+            startCodeAnimation();
+        }
+
+        // Обработчики событий
+        canvas.addEventListener('click', replayAnimation);
+        document.getElementById('replayBtn').addEventListener('click', (e) => {
+            e.stopPropagation();
+            replayAnimation();
+        });
+
+        window.addEventListener('resize', () => {
+            resizeCanvas();
+        });
+
+        // Старт после полной загрузки окна
+        window.onload = function () {
+            resizeCanvas();
+            buildRoseGeometry();
+            buildSparkles();
+            startCodeAnimation();
+            animId = requestAnimationFrame(render);
+        };
+    </script>
+</body>
+</html>
